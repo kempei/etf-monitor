@@ -13,7 +13,7 @@ export class EtfMonitorStack extends cdk.Stack {
     // Lambda関数の作成（requestsライブラリは関数パッケージに含まれる）
     const etfMonitorFunction = new lambda.Function(this, 'EtfMonitorFunction', {
       runtime: lambda.Runtime.PYTHON_3_11,
-      code: lambda.Code.fromAsset(path.join(__dirname, '../lambda')),
+      code: lambda.Code.fromAsset(path.join(__dirname, '../lambda/function.zip')),
       handler: 'lambda_function.lambda_handler',
       timeout: cdk.Duration.minutes(10),
       memorySize: 512,

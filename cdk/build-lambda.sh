@@ -14,7 +14,7 @@ rm -rf package function.zip
 mkdir -p package
 
 # 依存関係をインストール（Linux向け）
-pip install \
+pipenv run pip install \
   --platform manylinux2014_x86_64 \
   --target=package \
   --implementation cp \
