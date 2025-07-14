@@ -73,9 +73,7 @@ class ETFMonitor:
             print(f"Alpha Vantage FX response keys: {list(data.keys())}")
             
             if 'Error Message' in data:
-                print(f"Alpha Vantage API error: {data['Error Message']}")
-                self.usd_jpy = 147.0
-                return self.usd_jpy
+                raise Exception(f"Alpha Vantage API error: {data['Error Message']}")
             
             if 'Time Series FX (Daily)' in data:
                 time_series = data['Time Series FX (Daily)']
@@ -86,8 +84,7 @@ class ETFMonitor:
                 self.usd_jpy = close_price
                 print(f"USD/JPY rate from Alpha Vantage: {self.usd_jpy} (Date: {latest_date})")
             else:
-                print("為替データが見つかりません、デフォルト値を使用")
-                self.usd_jpy = 147.0
+                raise Exception("為替データが見つかりません")
                 
             return self.usd_jpy
             
@@ -95,9 +92,7 @@ class ETFMonitor:
             print(f"為替レート取得エラー: {type(e).__name__}: {e}")
             import traceback
             traceback.print_exc()
-            # エラー時はデフォルト値
-            self.usd_jpy = 147.0
-            return self.usd_jpy
+            raise
     
     def get_etf_prices(self) -> Dict[str, float]:
         """ETF価格を取得"""
@@ -128,9 +123,7 @@ class ETFMonitor:
                 print(f"{symbol} Alpha Vantage response keys: {list(data.keys())}")
                 
                 if 'Error Message' in data:
-                    print(f"{symbol} API error: {data['Error Message']}")
-                    default_prices = {'VTI': 307, 'VEA': 57, 'VWO': 50, 'AGG': 98, 'GLD': 309, 'IYR': 95}
-                    self.prices[symbol] = default_prices.get(symbol, 100)
+                    raise Exception(f"{symbol} API error: {data['Error Message']}")
                 elif 'Global Quote' in data and data['Global Quote']:
                     quote = data['Global Quote']
                     if '05. price' in quote:
@@ -138,13 +131,9 @@ class ETFMonitor:
                         self.prices[symbol] = price
                         print(f"{symbol} price: ${price}")
                     else:
-                        print(f"{symbol}の価格データが見つかりません")
-                        default_prices = {'VTI': 307, 'VEA': 57, 'VWO': 50, 'AGG': 98, 'GLD': 309, 'IYR': 95}
-                        self.prices[symbol] = default_prices.get(symbol, 100)
+                        raise Exception(f"{symbol}の価格データが見つかりません")
                 else:
-                    print(f"{symbol}のデータが見つかりません")
-                    default_prices = {'VTI': 307, 'VEA': 57, 'VWO': 50, 'AGG': 98, 'GLD': 309, 'IYR': 95}
-                    self.prices[symbol] = default_prices.get(symbol, 100)
+                    raise Exception(f"{symbol}のデータが見つかりません")
                 
                 # レート制限対策（5リクエスト/分なので12秒待機）
                 if i < len(all_symbols) - 1:  # 最後のシンボル以外は待機
@@ -155,9 +144,7 @@ class ETFMonitor:
                 print(f"{symbol}価格取得エラー: {type(e).__name__}: {e}")
                 import traceback
                 traceback.print_exc()
-                # エラー時はデフォルト値
-                default_prices = {'VTI': 307, 'VEA': 57, 'VWO': 50, 'AGG': 98, 'GLD': 309, 'IYR': 95}
-                self.prices[symbol] = default_prices.get(symbol, 100)
+                raise
         
         print(f"\n取得した価格: {self.prices}")
         return self.prices
@@ -249,11 +236,6 @@ class ETFMonitor:
             alert_color = "#4CAF50"
             alert_text = "安全：予算内"
         
-        # 価格取得の状態を表示
-        default_prices = [307, 57, 50, 98, 309, 95]
-        actual_prices = list(self.prices.values())
-        price_status = "リアルタイム価格（Alpha Vantage）" if any(p not in default_prices for p in actual_prices) else "デフォルト価格（取得失敗）"
-        
         html = f"""
         <html>
         <head>
@@ -275,7 +257,6 @@ class ETFMonitor:
                 <h1>ETF定期買付 予算監視レポート</h1>
                 <p>レポート生成日時: {datetime.now().strftime('%Y年%m月%d日 %H:%M')}</p>
                 <p>USD/JPY: {self.usd_jpy:.2f}円</p>
-                <p class="status">価格データ: {price_status}</p>
                 
                 <div class="alert alert-{alert_level}">
                     <h2>{alert_text}</h2>
@@ -375,45 +356,123 @@ class ETFMonitor:
         
         return html
     
+    def create_error_report(self, error_message: str, error_type: str = "API取得エラー") -> str:
+        """エラーレポートHTMLを作成"""
+        html = f"""
+        <html>
+        <head>
+            <style>
+                body {{ font-family: Arial, sans-serif; padding: 20px; }}
+                .container {{ max-width: 600px; margin: 0 auto; }}
+                .alert {{ padding: 15px; border-radius: 5px; margin: 20px 0; }}
+                .alert-error {{ background-color: #f44336; color: white; }}
+                .error-details {{ background-color: #f5f5f5; padding: 15px; border-radius: 5px; margin: 20px 0; }}
+                .section {{ margin: 30px 0; }}
+                h1 {{ color: #333; }}
+                pre {{ white-space: pre-wrap; word-wrap: break-word; }}
+            </style>
+        </head>
+        <body>
+            <div class="container">
+                <h1>ETF定期買付 エラーレポート</h1>
+                <p>レポート生成日時: {datetime.now().strftime('%Y年%m月%d日 %H:%M')}</p>
+                
+                <div class="alert alert-error">
+                    <h2>{error_type}</h2>
+                    <p>ETF価格または為替レートの取得に失敗しました。</p>
+                </div>
+                
+                <div class="section">
+                    <h3>エラー詳細</h3>
+                    <div class="error-details">
+                        <pre>{error_message}</pre>
+                    </div>
+                </div>
+                
+                <div class="section">
+                    <h3>影響</h3>
+                    <ul>
+                        <li>現在の予算計算ができません</li>
+                        <li>定期買付の見直しが必要な場合があります</li>
+                    </ul>
+                </div>
+                
+                <div class="section">
+                    <h3>推奨アクション</h3>
+                    <ul>
+                        <li>Alpha Vantage APIの状態を確認してください</li>
+                        <li>APIキーの有効性を確認してください</li>
+                        <li>APIレート制限に達していないか確認してください</li>
+                        <li>必要に応じて手動で価格を確認してください</li>
+                    </ul>
+                </div>
+                
+                <div class="section">
+                    <p><strong>このエラーが継続する場合は、システム管理者に連絡してください。</strong></p>
+                </div>
+            </div>
+        </body>
+        </html>
+        """
+        
+        return html
+    
     def run(self):
         """メイン処理"""
         print("ETF監視システム開始...")
         
-        # データ取得
-        self.get_usd_jpy_rate()
-        self.get_etf_prices()
-        
-        # 計算
-        monthly_cost, monthly_details = self.calculate_monthly_cost()
-        bonus_cost, bonus_details = self.calculate_bonus_cost()
-        yearly_total, monthly_average = self.calculate_yearly_average(monthly_cost, bonus_cost)
-        
-        # 判定
-        monthly_budget = self.config['budget']
-        margin = monthly_budget - monthly_cost
-        should_alert = margin < 20000  # 2万円以下でアラート
-        
-        # レポート作成
-        html_body = self.create_report_html(
-            monthly_cost, monthly_details,
-            bonus_cost, bonus_details,
-            yearly_total, monthly_average
-        )
-        
-        # メール送信
-        if should_alert:
-            subject = f"【警告】ETF定期買付 予算アラート（差額: {margin:,}円）"
-        else:
-            subject = f"ETF定期買付 定期レポート（差額: {margin:,}円）"
-        
-        self.send_alert_email(subject, html_body)
-        
-        # コンソール出力
-        print(f"為替レート: {self.usd_jpy:.2f}円")
-        print(f"月間必要額: {monthly_cost:,}円")
-        print(f"月間差額: {margin:,}円")
-        print(f"月平均（ボーナス込）: {monthly_average:,}円")
-        print(f"アラート送信: {'はい' if should_alert else 'いいえ'}")
+        try:
+            # データ取得
+            self.get_usd_jpy_rate()
+            self.get_etf_prices()
+            
+            # 計算
+            monthly_cost, monthly_details = self.calculate_monthly_cost()
+            bonus_cost, bonus_details = self.calculate_bonus_cost()
+            yearly_total, monthly_average = self.calculate_yearly_average(monthly_cost, bonus_cost)
+            
+            # 判定
+            monthly_budget = self.config['budget']
+            margin = monthly_budget - monthly_cost
+            should_alert = margin < 20000  # 2万円以下でアラート
+            
+            # レポート作成
+            html_body = self.create_report_html(
+                monthly_cost, monthly_details,
+                bonus_cost, bonus_details,
+                yearly_total, monthly_average
+            )
+            
+            # メール送信
+            if should_alert:
+                subject = f"【警告】ETF定期買付 予算アラート（差額: {margin:,}円）"
+            else:
+                subject = f"ETF定期買付 定期レポート（差額: {margin:,}円）"
+            
+            self.send_alert_email(subject, html_body)
+            
+            # コンソール出力
+            print(f"為替レート: {self.usd_jpy:.2f}円")
+            print(f"月間必要額: {monthly_cost:,}円")
+            print(f"月間差額: {margin:,}円")
+            print(f"月平均（ボーナス込）: {monthly_average:,}円")
+            print(f"アラート送信: {'はい' if should_alert else 'いいえ'}")
+            
+        except Exception as e:
+            # API取得エラー時の処理
+            print(f"データ取得エラー: {type(e).__name__}: {e}")
+            import traceback
+            error_details = traceback.format_exc()
+            
+            # エラーレポート作成
+            html_body = self.create_error_report(error_details)
+            
+            # エラーメール送信
+            subject = "【エラー】ETF定期買付 データ取得失敗"
+            self.send_alert_email(subject, html_body)
+            
+            # エラーを再度投げてLambdaのエラーとして記録
+            raise
 
 def lambda_handler(event, context):
     """Lambda エントリーポイント"""
