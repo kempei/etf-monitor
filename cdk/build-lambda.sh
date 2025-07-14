@@ -1,28 +1,38 @@
 #!/bin/bash
 
 # Lambda関数のビルドスクリプト
+# requestsライブラリを含むデプロイパッケージを作成
 
 echo "Lambda関数のビルドを開始..."
 
-# 作業ディレクトリの作成
-WORK_DIR="lambda-build"
-rm -rf $WORK_DIR
-mkdir -p $WORK_DIR
+cd "$(dirname "$0")/lambda"
 
-# 必要なファイルをコピー
-cp lambda/lambda_function.py $WORK_DIR/
-cp lambda/requirements.txt $WORK_DIR/
+# 既存のビルド成果物を削除
+rm -rf package function.zip
 
-# Dockerを使用してPython 3.11環境で依存関係をインストール
-echo "Dockerを使用してPython 3.11環境で依存関係をインストール中..."
-docker run --rm \
-  -v "$PWD/$WORK_DIR":/var/task \
-  public.ecr.aws/lambda/python:3.11 \
-  /bin/sh -c "pip install -r requirements.txt -t . --upgrade && find . -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null || true && find . -type d -name '*.dist-info' -exec rm -rf {} + 2>/dev/null || true && find . -type d -name 'tests' -exec rm -rf {} + 2>/dev/null || true"
+# パッケージディレクトリを作成
+mkdir -p package
 
-# Lambda関数用のディレクトリに戻す
-rm -rf lambda/*
-cp -r $WORK_DIR/* lambda/
-rm -rf $WORK_DIR
+# 依存関係をインストール（Linux向け）
+pip install \
+  --platform manylinux2014_x86_64 \
+  --target=package \
+  --implementation cp \
+  --python-version 3.11 \
+  --only-binary=:all: \
+  --upgrade \
+  -r requirements.txt
+
+# Lambda関数をコピー
+cp lambda_function.py package/
+
+# ZIPファイルを作成
+cd package
+zip -r ../function.zip .
+cd ..
+
+# 一時ディレクトリを削除
+rm -rf package
 
 echo "Lambda関数のビルドが完了しました！"
+echo "ファイルサイズ: $(ls -lh function.zip | awk '{print $5}')"

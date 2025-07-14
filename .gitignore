@@ -46,9 +46,10 @@ cdk/cdk.out/
 cdk/.cdk.staging/
 cdk/.parcel-cache/
 
-# Lambda Layer build artifacts
-cdk/lambda-layer/
-!cdk/lambda-layer/requirements.txt
+# Lambda build artifacts
+cdk/lambda/function.zip
+cdk/lambda/package/
+function.zip
 
 # Logs
 *.log

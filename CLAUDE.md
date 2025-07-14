@@ -153,13 +153,16 @@ cdk/
 1. `cd cdk`
 2. `npm install`
 3. `npx cdk bootstrap` (初回のみ)
-4. `npm run deploy`
+4. `./build-lambda.sh` (requestsライブラリを含むパッケージをビルド)
+5. `npm run deploy`
 
 ### Lambda関数の更新
 メインロジックを更新する場合：
 1. `cdk/lambda/lambda_function.py`を直接編集
 2. `lambda_handler`関数が存在することを確認
-3. CDKで再デプロイ (`cd cdk && npm run deploy`)
+3. 依存関係を更新した場合は`cdk/lambda/requirements.txt`を編集
+4. `./build-lambda.sh`でパッケージをビルド
+5. CDKで再デプロイ (`cd cdk && npm run deploy`)
 
 ※ `etf-monitor.py`はシンボリックリンクなので、どちらを編集しても同じです。
 
@@ -172,6 +175,8 @@ cdk/
   - Alpha Vantage APIキーをSSMパラメータから取得
   - APIレート制限対策（12秒間隔の待機）
   - Lambdaタイムアウトを5分から10分に延長
+  - **Lambdaレイヤーを削除**: pandas、numpy、yfinanceが不要になったため、44MBのレイヤーから1MBのパッケージに削減
+  - エラー時のデフォルト値使用を廃止し、エラーレポートメール送信機能を追加
 
 ## 今後の拡張案
 
