@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 ETF定期買付予算監視システム
-- Alpha Vantage APIから自動で株価取得
+- Twelve Data APIから自動で株価取得
 - 為替レートも自動取得
 - AWS SESでメール通知
 - ボーナス月を含めた月平均計算
@@ -18,7 +18,7 @@ import time
 # AWS設定
 AWS_REGION = "ap-northeast-1"  # 東京リージョン
 PARAMETER_NAME = "/app/etfmonitor"  # SSMパラメータ名
-API_KEY_PARAMETER = "/alpha_vantage_api_key"  # Alpha Vantage APIキーのパラメータ名
+API_KEY_PARAMETER = "/twelve_data_api_key"  # Twelve Data APIキーのパラメータ名
 
 
 class ETFMonitor:
@@ -46,7 +46,7 @@ class ETFMonitor:
             raise
 
     def _load_api_key(self) -> str:
-        """Alpha Vantage APIキーをSSMから読み込む"""
+        """Twelve Data APIキーをSSMから読み込む"""
         try:
             response = self.ssm_client.get_parameter(Name=API_KEY_PARAMETER, WithDecryption=True)
             return response["Parameter"]["Value"]
@@ -58,28 +58,22 @@ class ETFMonitor:
         """USD/JPY為替レートを取得"""
         try:
             print("USD/JPY為替レート取得開始...")
-            # Alpha VantageのFX_DAILY APIを使用
-            url = f"https://www.alphavantage.co/query?function=FX_DAILY&from_symbol=USD&to_symbol=JPY&apikey={self.api_key}"
+            url = f"https://api.twelvedata.com/price?symbol=USD/JPY&apikey={self.api_key}"
 
             response = requests.get(url, timeout=30)
             response.raise_for_status()
 
             data = response.json()
-            print(f"Alpha Vantage FX response keys: {list(data.keys())}")
+            print(f"Twelve Data FX response: {data}")
 
-            if "Error Message" in data:
-                raise Exception(f"Alpha Vantage API error: {data['Error Message']}")
+            if "status" in data and data["status"] == "error":
+                raise Exception(f"Twelve Data API error: {data.get('message', 'unknown error')}")
 
-            if "Time Series FX (Daily)" in data:
-                time_series = data["Time Series FX (Daily)"]
-                # 最新の日付のデータを取得
-                latest_date = sorted(time_series.keys(), reverse=True)[0]
-                latest_data = time_series[latest_date]
-                close_price = float(latest_data["4. close"])
-                self.usd_jpy = close_price
-                print(f"USD/JPY rate from Alpha Vantage: {self.usd_jpy} (Date: {latest_date})")
-            else:
-                raise Exception("為替データが見つかりません")
+            if "price" not in data:
+                raise Exception(f"為替データが見つかりません: {data}")
+
+            self.usd_jpy = float(data["price"])
+            print(f"USD/JPY rate from Twelve Data: {self.usd_jpy}")
 
             return self.usd_jpy
 
@@ -104,37 +98,34 @@ class ETFMonitor:
 
         print(f"取得対象シンボル: {all_symbols}")
 
-        # 価格取得（Alpha Vantageは1分あたり5リクエストの制限があるため遅延を入れる）
-        for i, symbol in enumerate(all_symbols):
+        # 価格取得（Twelve Data無料プランは8リクエスト/分の制限があるため遅延を入れる）
+        all_symbols_list = list(all_symbols)
+        for i, symbol in enumerate(all_symbols_list):
             try:
                 print(f"\n{symbol}の価格取得中...")
 
-                # Alpha VantageのGLOBAL_QUOTE APIを使用
-                url = f"https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol={symbol}&apikey={self.api_key}"
+                url = f"https://api.twelvedata.com/price?symbol={symbol}&apikey={self.api_key}"
 
                 response = requests.get(url, timeout=30)
                 response.raise_for_status()
 
                 data = response.json()
-                print(f"{symbol} Alpha Vantage response keys: {list(data.keys())}")
+                print(f"{symbol} Twelve Data response: {data}")
 
-                if "Error Message" in data:
-                    raise Exception(f"{symbol} API error: {data['Error Message']}")
-                elif "Global Quote" in data and data["Global Quote"]:
-                    quote = data["Global Quote"]
-                    if "05. price" in quote:
-                        price = float(quote["05. price"])
-                        self.prices[symbol] = price
-                        print(f"{symbol} price: ${price}")
-                    else:
-                        raise Exception(f"{symbol}の価格データが見つかりません")
-                else:
-                    raise Exception(f"{symbol}のデータが見つかりません data={data}")
+                if "status" in data and data["status"] == "error":
+                    raise Exception(f"{symbol} API error: {data.get('message', 'unknown error')}")
 
-                # レート制限対策（5リクエスト/分なので12秒待機）
-                if i < len(all_symbols) - 1:  # 最後のシンボル以外は待機
+                if "price" not in data:
+                    raise Exception(f"{symbol}の価格データが見つかりません: {data}")
+
+                price = float(data["price"])
+                self.prices[symbol] = price
+                print(f"{symbol} price: ${price}")
+
+                # レート制限対策（8リクエスト/分なので8秒待機）
+                if i < len(all_symbols_list) - 1:  # 最後のシンボル以外は待機
                     print("レート制限対策のため待機中...")
-                    time.sleep(12)
+                    time.sleep(8)
 
             except Exception as e:
                 print(f"{symbol}価格取得エラー: {type(e).__name__}: {e}")
@@ -382,7 +373,7 @@ class ETFMonitor:
                 <div class="section">
                     <h3>推奨アクション</h3>
                     <ul>
-                        <li>Alpha Vantage APIの状態を確認してください</li>
+                        <li>Twelve Data APIの状態を確認してください</li>
                         <li>APIキーの有効性を確認してください</li>
                         <li>APIレート制限に達していないか確認してください</li>
                         <li>必要に応じて手動で価格を確認してください</li>

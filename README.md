@@ -1,12 +1,12 @@
 # ETF定期買付監視システム
 
-ETFの定期買付時の予算監視を自動化するPythonアプリケーションです。Alpha Vantage APIから最新の株価と為替レートを取得し、必要予算を計算してメール通知します。
+ETFの定期買付時の予算監視を自動化するPythonアプリケーションです。Twelve Data APIから最新の株価と為替レートを取得し、必要予算を計算してメール通知します。
 
 AWS Lambda + EventBridgeによる自動実行に対応し、毎週金曜日の朝10時（JST）に自動でレポートを送信します。
 
 ## 機能
 
-- 🌐 Alpha Vantage APIから自動で最新のETF価格を取得
+- 🌐 Twelve Data APIから自動で最新のETF価格を取得
 - 💱 USD/JPY為替レートの自動取得
 - 📊 月間・年間の必要予算計算
 - 🎯 ボーナス月の追加購入対応
@@ -19,7 +19,7 @@ AWS Lambda + EventBridgeによる自動実行に対応し、毎週金曜日の�
 - Python 3.8以上
 - AWS アカウント（SES、SSM使用）
 - AWS CLIの設定済み環境
-- Alpha Vantage API キー（無料プランで可）
+- Twelve Data API キー（無料プランで可）
 
 ## インストール
 
@@ -39,10 +39,18 @@ pip install requests boto3
 
 ### 2. SSMパラメータストア設定
 
-#### Alpha Vantage APIキー
-パラメータ `/alpha_vantage_api_key` を作成し、Alpha Vantage APIキーを設定：
-- [Alpha Vantage](https://www.alphavantage.co/support/#api-key)から無料APIキーを取得
+#### Twelve Data APIキー
+パラメータ `/twelve_data_api_key` を作成し、Twelve Data APIキーを設定：
+- [Twelve Data](https://twelvedata.com/)から無料APIキーを取得
 - AWS SSMに暗号化パラメータとして保存
+
+```bash
+aws ssm put-parameter \
+  --name "/twelve_data_api_key" \
+  --value "<APIキー>" \
+  --type "SecureString" \
+  --region ap-northeast-1
+```
 
 #### アプリケーション設定
 以下の形式でパラメータ `/app/etfmonitor` を作成：
@@ -74,7 +82,7 @@ pip install requests boto3
 ### 3. IAMポリシー
 実行ユーザーに以下の権限が必要：
 - `ses:SendEmail`
-- `ssm:GetParameter` (対象: `/app/etfmonitor`, `/alpha_vantage_api_key`)
+- `ssm:GetParameter` (対象: `/app/etfmonitor`, `/twelve_data_api_key`)
 
 ## 使用方法
 
@@ -114,8 +122,7 @@ npm run deploy
 #### デプロイ内容
 - **Lambda関数**: Python 3.11、10分タイムアウト、512MBメモリ
 - **EventBridge**: 毎週金曜日 10:00 JST (01:00 UTC) に自動実行
-- **IAM権限**: SSMパラメータ読み取り、SESメール送信
-- **Lambda Layer**: 依存関係（requests等）を含む
+- **IAM権限**: SSMパラメータ読み取り（`/app/etfmonitor`, `/twelve_data_api_key`）、SESメール送信
 
 #### 手動でのLambdaテスト実行
 ```bash
@@ -153,7 +160,7 @@ CDKデプロイにより、以下の設定が自動的に行われます：
 
 ### config.regular
 毎月購入するETFの設定
-- symbol: Alpha Vantageのティッカーシンボル
+- symbol: Twelve Dataのティッカーシンボル
 - shares: 購入株数
 
 ### config.fixed
@@ -172,11 +179,11 @@ CDKデプロイにより、以下の設定が自動的に行われます：
 
 ## トラブルシューティング
 
-### Alpha Vantage API接続エラー
+### Twelve Data API接続エラー
 - ネットワーク接続を確認
-- APIキーが正しく設定されているか確認
-- APIレート制限（無料プラン: 5リクエスト/分）に注意
-- 実行時間が長い場合は正常（レート制限のため12秒間隔で取得）
+- APIキーが正しく設定されているか確認（SSMパラメータ `/twelve_data_api_key`）
+- APIレート制限（無料プラン: 8リクエスト/分）に注意
+- 実行時間が長い場合は正常（レート制限のため8秒間隔で取得）
 
 ### AWS SESエラー
 - メールアドレスの検証状態を確認

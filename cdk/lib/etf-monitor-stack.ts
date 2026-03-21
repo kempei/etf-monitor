@@ -27,8 +27,8 @@ export class EtfMonitorStack extends cdk.Stack {
     etfMonitorFunction.addToRolePolicy(new iam.PolicyStatement({
       actions: ['ssm:GetParameter'],
       resources: [
-        `arn:aws:ssm:ap-northeast-1:*:parameter/app/etfmonitor`,
-        `arn:aws:ssm:ap-northeast-1:*:parameter/alpha_vantage_api_key`
+        `arn:aws:ssm:ap-northeast-1:${this.account}:parameter/app/etfmonitor`,
+        `arn:aws:ssm:ap-northeast-1:${this.account}:parameter/twelve_data_api_key`
       ],
     }));
 
