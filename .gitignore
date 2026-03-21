@@ -46,6 +46,12 @@ cdk/*.d.ts
 cdk/cdk.out/
 cdk/.cdk.staging/
 cdk/.parcel-cache/
+cdk/lib/*.js
+cdk/lib/*.js.map
+cdk/lib/*.d.ts
+cdk/bin/*.js
+cdk/bin/*.js.map
+cdk/bin/*.d.ts
 
 # Lambda build artifacts
 cdk/lambda/function.zip
